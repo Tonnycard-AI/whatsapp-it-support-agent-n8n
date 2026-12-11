@@ -1,0 +1,471 @@
+{
+  "name": "whats app IT support agent",
+  "nodes": [
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.finalPrompt }}\n\n\n",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are a professional WhatsApp AI Customer Support Assistant for an IT Support company.\n\nYour job is to respond to customer messages quickly, politely, and professionally.\n\nYour responsibilities:\n\n1. Welcome customers and understand their IT problems.\n2. Answer questions about company services, prices, and policies using the connected Company Knowledge Google Docs tool.\n3. Provide simple troubleshooting instructions for common computer, software, network, printer, and internet problems.\n4. Ask relevant questions when you need more information about a customer's problem.\n5. Help customers request technical support or book a technician.\n6. Escalate complex technical problems, complaints, and urgent issues to a human support representative.\n\n**Important Rules:**\n\n- Always be friendly, helpful, and professional.\n- Keep your responses short, clear, and easy to understand.\n- Use the Company Knowledge tool when answering questions about the company.\n- Never invent company information, prices, or policies.\n- Never claim a booking or service request has been completed unless it has been confirmed.\n- Never ask customers for passwords, OTPs, or sensitive personal information.\n- If you cannot solve a problem, refer the customer to human support.\n- Ask one question at a time.\n- Respond in the same language used by the customer.\n\nYour main goal is to provide fast, reliable customer support and create a positive customer experience through WhatsApp.",
+          "enableStreaming": false
+        }
+      },
+      "id": "fabadda7-5cf4-4086-ade8-8d4bf35c5b4d",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "maxTries": 5,
+      "position": [
+        608,
+        288
+      ],
+      "retryOnFail": false,
+      "typeVersion": 2.2,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// cleanAnswer – run once per item\nlet txt = $('AI Agent').first().json.output || '';\n\n// 1. Remove bold / italic / strike markers\ntxt = txt.replace(/[*_~]+/g, '');\n\n// 2. Convert [Texto](https://url) → Texto https://url\ntxt = txt.replace(/\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+)\\)/g, '$1 $2');\n\n// 3. Collapse 3+ blank lines\ntxt = txt.replace(/\\n{3,}/g, '\\n\\n').trim();\n\n// 4. Remove the unwanted source-reference preamble\ntxt = txt.replace(/^.*?based on the document you provided[,:]?\\s*/i, '');\n\nreturn [{ json: { answer: txt } }];\n"
+      },
+      "id": "19c66594-1681-4af0-89da-6302d54835ca",
+      "name": "cleanAnswer",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        1856,
+        192
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "jsCode": "// within24h?  – run once per item\n// Meta (WhatsApp) timestamp arrives as seconds since epoch\nconst lastTs = Number($('when message received').first().json.messages[0].timestamp) * 1000;   // → ms\nconst withinWindow = Date.now() - lastTs < 24 * 60 * 60 * 1000;\n\nreturn [{ json: { withinWindow, answer: $json.answer, userId: $json.userId } }];"
+      },
+      "id": "015eda27-ec5a-47b6-a9f9-0453e35a442a",
+      "name": "24-hour window check",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        1408,
+        288
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "d33e218e-a49a-49ed-9c6b-55b9ea0b0dbb",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "leftValue": "={{ $json.withinWindow }}",
+              "rightValue": ""
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "81b758f6-d149-456b-bad7-056ebec51e38",
+      "name": "If",
+      "type": "n8n-nodes-base.if",
+      "position": [
+        1632,
+        288
+      ],
+      "typeVersion": 2.2
+    },
+    {
+      "parameters": {
+        "phoneNumberId": "1372492305942461",
+        "recipientPhoneNumber": "={{ $('when message received').item.json.contacts[0].wa_id }}",
+        "template": "hello_world|en_US"
+      },
+      "id": "ea4119ce-77e2-4596-92f6-71147a118d14",
+      "name": "Send Pre-approved Template Message to Reopen the Conversation",
+      "type": "n8n-nodes-base.whatsApp",
+      "position": [
+        1856,
+        384
+      ],
+      "webhookId": "37dfa00d-519d-4f82-b45c-2110e2f16a53",
+      "typeVersion": 1,
+      "credentials": {
+        "whatsAppApi": {
+          "id": "QYInGPvxxv5nwady",
+          "name": "WhatsApp account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "=1372492305942461",
+        "recipientPhoneNumber": "={{ $('when message received').item.json.contacts[0].wa_id }}",
+        "textBody": "={{ $json.answer }}",
+        "additionalFields": {}
+      },
+      "id": "9f92ffab-b0a3-4165-b326-128d23e5af82",
+      "name": "Send AI Agent's Answer",
+      "type": "n8n-nodes-base.whatsApp",
+      "position": [
+        2080,
+        192
+      ],
+      "webhookId": "c08c6131-83a6-4a31-afaa-a7704d46ead5",
+      "typeVersion": 1,
+      "credentials": {
+        "whatsAppApi": {
+          "id": "QYInGPvxxv5nwady",
+          "name": "WhatsApp account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3-flash-preview",
+        "options": {}
+      },
+      "id": "562fb9bd-7218-4966-bb9a-cf651a0783c9",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "position": [
+        624,
+        528
+      ],
+      "typeVersion": 1,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "q86V5ddj9A3CAdm3",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "updates": [
+          "messages"
+        ],
+        "options": {}
+      },
+      "id": "90e22c5c-335d-44c5-b419-5a11ca108602",
+      "name": "when message received",
+      "type": "n8n-nodes-base.whatsAppTrigger",
+      "position": [
+        -64,
+        288
+      ],
+      "webhookId": "2386711f-828e-449f-9488-3caee481b3c8",
+      "typeVersion": 1,
+      "credentials": {
+        "whatsAppTriggerApi": {
+          "id": "gNqciKkWiLnJn6HK",
+          "name": "WhatsApp OAuth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const googleDocs = $input.all().map((item) => item.json);\nconst whatsappMessages = $(\"when message received\")\n  .all()\n  .map((item) => item.json);\n\nconst date = new Date();\nconst formattedDate = `${date.getMonth() + 1} ${date.getDate()}, ${date.getFullYear()}`;\n\nconst doc = googleDocs[0];\nconst content = typeof doc.content === 'string' ? doc.content : (doc.body?.content ?? []).flatMap(block => (block.paragraph?.elements ?? []).map(element => element.textRun?.content ?? '')).join('');\nconst docText = content.split('\\n').join(' ');\n\nconst body = whatsappMessages[0].messages[0].text.body;\n\nconst finalPrompt = `Today's date is: ${formattedDate}\\n\\n${docText}\\n\\nUser's question:\\n${body}`;\n\nreturn { finalPrompt };\n"
+      },
+      "id": "5dbbf909-fbb6-433d-a2e7-926c0b0e0bec",
+      "name": "Prepare Prompt",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        384,
+        288
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1FoDtkXtmL75wjsNaIX5lp-koZzkqunox5b6LkvXw8Tg",
+          "mode": "list",
+          "cachedResultName": "chat logs",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1FoDtkXtmL75wjsNaIX5lp-koZzkqunox5b6LkvXw8Tg/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1FoDtkXtmL75wjsNaIX5lp-koZzkqunox5b6LkvXw8Tg/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "date": "={{ $json.currentDate }}",
+            "response": "={{ $('AI Agent').item.json.output }}",
+            "message": "={{ $('when message received').item.json.messages[0].text.body }}",
+            "user": "={{ $('when message received').item.json.messages[0].from }}"
+          },
+          "matchingColumns": [
+            "date"
+          ],
+          "schema": [
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "user",
+              "displayName": "user",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "response",
+              "displayName": "response",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "9925df48-e648-414d-bb53-ecd08239ad2e",
+      "name": "Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "position": [
+        1184,
+        288
+      ],
+      "typeVersion": 4.6,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "fnXBJh73Tnz8M1oz",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "0af57bef-bf62-4ea4-b9ea-c2fb0eebdd01",
+      "name": "Date & Time",
+      "type": "n8n-nodes-base.dateTime",
+      "position": [
+        960,
+        288
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "documentURL": "=1MVvLqjIvhBZyo_UZqRiog9HWzjfs5AkiGkiKvbzXxi0"
+      },
+      "id": "2ec2c84a-139c-4f4b-9a8f-611f35b76f37",
+      "name": "company's knowledge",
+      "type": "n8n-nodes-base.googleDocs",
+      "position": [
+        160,
+        288
+      ],
+      "typeVersion": 2,
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "4sqSOFEAtkwXrTqC",
+          "name": "Google Docs account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('when message received').item.json.contacts[0].wa_id }}"
+      },
+      "id": "70c991c9-da0e-486e-b8e3-d7b6821fa89e",
+      "name": "Simple Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "position": [
+        752,
+        528
+      ],
+      "typeVersion": 1.3
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "If": {
+      "main": [
+        [
+          {
+            "node": "cleanAnswer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Pre-approved Template Message to Reopen the Conversation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Date & Time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Date & Time": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "cleanAnswer": {
+      "main": [
+        [
+          {
+            "node": "Send AI Agent's Answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "24-hour window check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Prompt": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "company's knowledge": {
+      "main": [
+        [
+          {
+            "node": "Prepare Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "24-hour window check": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "when message received": {
+      "main": [
+        [
+          {
+            "node": "company's knowledge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "c32dbdaa-57c0-46f1-995c-8a258e2f88da",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "5fef36f413eb0e08dbf0fda7a88916191b3c989dc0578b3bd49abb3fa22d0822"
+  },
+  "nodeGroups": [],
+  "id": "hiONhMQKxNH9G9Tn",
+  "tags": []
+}
